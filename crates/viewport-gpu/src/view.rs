@@ -3601,7 +3601,7 @@ pub fn tessellation(adapter: &wgpu::Adapter, device: &wgpu::Device, queue: &wgpu
         return None;
     }
     let info = adapter.get_info();
-    if hangs_on_gpu_tessellation(info.backend, &info.name) || force_cpu {
+    if force_cpu {
         log::warn!("bodies are built on the CPU on {} ({:?})", info.name, info.backend);
         return None;
     }
@@ -3667,13 +3667,6 @@ impl Drop for TessLater {
             let _ = worker.join();
         }
     }
-}
-
-/// A device whose driver hangs on the evaluation shader, so bodies are built on the CPU there:
-/// the AMD FirePro D300/D500/D700 (Mac Pro 2013, Tahiti) under Metal, where macOS resets the GPU
-/// and the whole desktop freezes. [`tessellation`]'s `force_cpu` forces CPU evaluation on any device.
-pub fn hangs_on_gpu_tessellation(backend: wgpu::Backend, name: &str) -> bool {
-    backend == wgpu::Backend::Metal && name.contains("FirePro")
 }
 
 /// Whether [`Renderer::prepare`] may blit the picture it drew last instead of drawing the frame
@@ -4843,17 +4836,6 @@ mod tests {
             super::upload_with(&device, "rejected geometry", &[0; 288], super::PBR_SIZE, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::VERTEX);
         assert!(result.is_none());
         assert!(pollster::block_on(scope.pop()).is_some());
-    }
-
-    /// Only the FirePro under Metal skips GPU evaluation; the same card under another backend
-    /// and other Metal GPUs keep it.
-    #[test]
-    fn firepro_under_metal_builds_bodies_on_the_cpu() {
-        assert!(super::hangs_on_gpu_tessellation(wgpu::Backend::Metal, "AMD FirePro D500"));
-        assert!(super::hangs_on_gpu_tessellation(wgpu::Backend::Metal, "AMD FirePro D700"));
-        assert!(!super::hangs_on_gpu_tessellation(wgpu::Backend::Metal, "Apple M2"));
-        assert!(!super::hangs_on_gpu_tessellation(wgpu::Backend::Metal, "AMD Radeon Pro 560X"));
-        assert!(!super::hangs_on_gpu_tessellation(wgpu::Backend::Vulkan, "AMD FirePro W5100"));
     }
 
     /// The plan evaluation compiled beside the window reaches the renderer once it is ready; one
